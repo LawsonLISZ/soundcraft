@@ -1,0 +1,67 @@
+name: Build and Deploy SoundCraft Web
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout SoundCraft 代码
+        uses: actions/checkout@v4
+        with:
+          path: soundcraft
+
+      # 可选：拉取官方字体库，确保界面与音轨名称的中文显示正常
+      - name: Checkout Craft Fonts 字体库
+        uses: actions/checkout@v4
+        with:
+          repository: storytold/craft-fonts
+          path: craft-fonts
+
+      - name: 安装最新稳定版 Rust 工具链与 wasm32 目标
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: 缓存 Rust 编译产物
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: soundcraft
+
+      - name: 安装 Trunk 打包工具
+        uses: jetli/trunk-action@v0.5.0
+
+      - name: 编译 SoundCraft WebAssembly 静态页面
+        working-directory: soundcraft/apps/soundcraft-web
+        env:
+          CRAFT_FONTS_DIR: ${{ github.workspace }}/craft-fonts
+        run: trunk build --release --public-url /soundcraft/ --dist ${{ github.workspace }}/dist-web
+
+      - name: 上传构建产物
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: './dist-web'
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: 部署到 GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
